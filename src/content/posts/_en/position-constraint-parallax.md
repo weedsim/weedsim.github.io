@@ -30,7 +30,10 @@ what happens vertically, and **when** in the frame a Constraint is computed. The
 docs have no answer for the last one.
 
 The baseline is **Unity 6000.3**, with **Cinemachine 3.1.8**, the version
-released for 6000.3.
+released for 6000.3. The packages and sprite settings you need are collected
+under "What You Need" further down, and "Where and Why to Use It" walks through
+applying both approaches (Position Constraint and a script) in a real scene. To
+get straight to work, start there.
 
 ## Table of contents
 
@@ -237,16 +240,136 @@ Another option repeats one image across a wide area: set
 
 The drawn area is then set with `SpriteRenderer.size`, a value used only in the
 Sliced and Tiled modes. Tiled is 9-slice based, so it uses `Sprite.border` to
-decide which parts repeat. Check the border in the Sprite Editor before using it
-on a background sprite with no border set.
+decide which parts repeat. The Sprite Renderer manual sets the same condition.
+
+> Repeats the sprite texture to fill the new dimensions of the sprite. Use this
+> option only if you 9-slice the sprite.
+
+— Unity 6000.3 Manual, Sprite Renderer component reference (Draw Mode: Tiled)
+
+Check the border in the Sprite Editor before using it on a background sprite
+with no border set.
+
+## What You Need: Packages and Sprite Settings
+
+On Unity 6000.3, this is all either approach needs.
+
+| What | When you need it | How to tell it's installed |
+| --- | --- | --- |
+| 2D Sprite package | any time you use sprites | the texture Import Settings show an **Open Sprite Editor** button if installed, an **Install 2D Sprite Package** button if not |
+| Cinemachine 3.1.8 (`com.unity.cinemachine`) | the Cinemachine version of approach B, or whenever Cinemachine moves the camera | install from the Package Manager; the release for 6000.3 is 3.1.8 |
+| Position Constraint | approach A | nothing to install; the manual's only step is to find it under Add Component, with no package mentioned |
+
+The sprite docs put the 2D Sprite package up front as a prerequisite.
+
+> To use sprites, make sure the 2D Sprite package is installed in your project.
+
+— Unity 6000.3 Manual, Sprites
+
+A project made from the 2D template usually has it already, but if you started
+from a 3D or URP template, checking for the buttons in the table is the quickest
+way.
+
+On 6000.3, Cinemachine is still a package you install through the Package
+Manager. The package list page pins the version.
+
+> Package version 3.1.8 is released for Unity Editor version 6000.3.
+
+The Cinemachine 3.1 manual notes that installation changes in later versions.
+That does not apply to work on 6000.3, but it is why the package disappears from
+the Package Manager once you upgrade.
+
+> In Unity 6.6 and later, Cinemachine is a core package that's distributed with
+> your Unity Editor, so Cinemachine 3 isn't available in the Package Manager.
+
+### Importing Background Sprites and Draw Order
+
+Set three things when importing the layer images.
+
+- **Texture Type: Sprite (2D and UI).** A 2D project sets this automatically.
+
+  > In a 2D project, Unity automatically sets Texture Type to Sprite (2D and
+  > UI) when you import an image.
+
+- **Pixels Per Unit.** How many pixels fit in one world unit. If it differs
+  between layers, art drawn at the same resolution lands at different sizes, so
+  keeping the layer images on the same value is easiest.
+
+  > The number of pixels of width/height in the Sprite image that correspond to
+  > one distance unit in world space.
+
+- **Border, for an image repeated with Tiled.** Set L, R, T and B in the Sprite
+  Editor. For an image repeated whole, like a sky, leave the border at 0.
+
+Which layer draws in front is decided by the Sprite Renderer's sorting values,
+not by Z position.
+
+| Property | Official description |
+| --- | --- |
+| Sorting Layer | "Sets which layer the sprite belongs to, which determines when Unity renders it." |
+| Order in Layer | "Sets which sublayer the sprite belongs to within its Sorting Layer. Unity renders lower values before higher values." |
+
+Within one Sorting Layer, give **farther layers a lower Order in Layer**. Leaving
+gaps — sky 0, distant mountains 10, trees 20, grass 30 — makes it easy to slot
+a layer in later.
 
 ## Where and Why to Use It
+
+### Approach A: Lay It Out With Position Constraint
+
+This one is done entirely in the Inspector, with no code. Here is the original
+post's method broken into steps.
+
+1. **Create the layer objects.** One object with a Sprite Renderer per layer,
+   with Order in Layer set as above.
+2. **Add a Position Constraint.** Select the layer and search for it under Add
+   Component.
+
+   > click Add Component search for the type of Constraint you want to add, and
+   > click it to add it.
+
+3. **Make the camera the source.** Drag the Main Camera from the Hierarchy into
+   the Sources list. In a Cinemachine scene, use **the Unity Camera that has the
+   Brain**, not the Cinemachine Camera; that is the camera actually drawing the
+   screen.
+
+   > drag that GameObject from the Hierarchy (or from the Scene view) into the
+   > Sources list.
+
+4. **Choose the Weights.** Start around sky `1`, distant mountains `0.9`, trees
+   `0.6`, grass `0.3`, then tune by eye in Play mode. The numbers are only a
+   starting point, not values the docs prescribe.
+5. **Check only X in Freeze Position Axes.** Check Y too if the layer should
+   follow vertically.
+6. **Put the background in place and press Activate.** A freshly added
+   Constraint is off.
+
+   > When you add a Constraint component to a GameObject, the Constraint is
+   > inactive and unlocked by default.
+
+   Activate stores the current difference from the camera in Position Offset and
+   turns on Is Active and Lock. Pressing `Zero` instead snaps the background
+   onto the camera, so watch out.
+
+7. **Move the camera in Play mode.** If the background's edges look shaky, move
+   to approach B.
 
 ### A Parallax Layer Moved Into a Script
 
 This uses a factor with **the same meaning** as Position Constraint's Weight,
 but fills the three gaps: a factor per axis, endless looping, and **the timing of
 the calculation**.
+
+Set up the camera side first. Cinemachine 3.1 has a preset camera for 2D: create
+it with `GameObject > Cinemachine > Targeted Cameras > 2D Camera` and it comes
+with a Position Composer suited to 2D. Creating the first Cinemachine Camera also
+adds the Brain automatically.
+
+> Unity automatically adds a Cinemachine Brain to the Unity Camera
+
+— Cinemachine 3.1 Manual, Set up a basic Cinemachine environment
+
+Put the player in the new camera's Tracking Target and the camera side is done.
 
 For timing, when Cinemachine is present the work hooks onto
 `CinemachineCore.CameraUpdatedEvent`. The API docs describe it like this.
@@ -257,7 +380,10 @@ For timing, when Cinemachine is present the work hooks onto
 
 Its type is `CinemachineCore.BrainEvent`, which is a
 `UnityEvent<CinemachineBrain>`, so the handler receives which brain was updated.
-A project without Cinemachine does the same calculation in `LateUpdate`.
+
+The script below has `using Unity.Cinemachine;`, so **it does not compile
+without the Cinemachine package.** A version for projects without Cinemachine
+follows it. Save it as `ParallaxLayer.cs`, matching the class name.
 
 ```csharp
 using Unity.Cinemachine;
@@ -268,10 +394,15 @@ using UnityEngine;
 /// The factor means the same as Position Constraint's Weight:
 /// 1 = moves with the camera and stays fixed on screen (farthest layer),
 /// 0 = fixed in the world (same depth as the foreground).
+/// Requires the Cinemachine 3.1 package.
 /// </summary>
+[DefaultExecutionOrder(ParallaxLayer.RunAfterCameraScripts)]
 [RequireComponent(typeof(SpriteRenderer))]
 public class ParallaxLayer : MonoBehaviour
 {
+    // Pushes the LateUpdate path (camera without a brain) after default-order scripts.
+    public const int RunAfterCameraScripts = 100;
+
     private const float ScreenLocked = 1f;
     private const float WorldLocked = 0f;
 
@@ -333,7 +464,7 @@ public class ParallaxLayer : MonoBehaviour
         }
     }
 
-    // Used only without Cinemachine. Must run after the script that moves the camera.
+    // Used only when the camera has no brain. Must run after the script that moves the camera.
     private void LateUpdate()
     {
         if (!_isDrivenByCinemachine)
@@ -398,6 +529,147 @@ A few points.
   `±_tileWidth`. `Renderer.bounds` is the bounds of one renderer, so the
   children do not leak into the width calculation.
 
+### A Version Without Cinemachine
+
+If your own script moves the camera, use this version with the Cinemachine
+references stripped out. Save it as `SimpleParallaxLayer.cs`.
+
+```csharp
+using UnityEngine;
+
+/// <summary>
+/// A parallax layer without Cinemachine. The factors mean the same as in ParallaxLayer.
+/// Its execution order is pushed back so it runs after a script that moves the camera in LateUpdate.
+/// </summary>
+[DefaultExecutionOrder(SimpleParallaxLayer.RunAfterCameraScripts)]
+[RequireComponent(typeof(SpriteRenderer))]
+public class SimpleParallaxLayer : MonoBehaviour
+{
+    public const int RunAfterCameraScripts = 100;
+
+    private const float ScreenLocked = 1f;
+    private const float WorldLocked = 0f;
+
+    [Header("Parallax")]
+    [Tooltip("Horizontal factor. 1 = fixed on screen, 0 = fixed in the world")]
+    [Range(WorldLocked, ScreenLocked)]
+    [SerializeField] private float _factorX = 0.5f;
+
+    [Tooltip("Vertical factor. Leave at 1 if the horizon shouldn't bob when jumping")]
+    [Range(WorldLocked, ScreenLocked)]
+    [SerializeField] private float _factorY = ScreenLocked;
+
+    [Header("Loop")]
+    [Tooltip("Repeat endlessly left and right")]
+    [SerializeField] private bool _loopX = true;
+
+    [Header("Camera")]
+    [Tooltip("Uses Camera.main when left empty")]
+    [SerializeField] private Transform _cameraTransform;
+
+    private Vector3 _lastCameraPosition;
+    private float _tileWidth;
+
+    private void Awake()
+    {
+        if (_cameraTransform == null)
+        {
+            _cameraTransform = Camera.main.transform;
+        }
+
+        if (TryGetComponent(out SpriteRenderer spriteRenderer))
+        {
+            _tileWidth = spriteRenderer.bounds.size.x;
+        }
+    }
+
+    private void OnEnable()
+    {
+        _lastCameraPosition = _cameraTransform.position;
+    }
+
+    private void LateUpdate()
+    {
+        Vector3 cameraPosition = _cameraTransform.position;
+        Vector3 delta = cameraPosition - _lastCameraPosition;
+        _lastCameraPosition = cameraPosition;
+
+        transform.position += new Vector3(delta.x * _factorX, delta.y * _factorY, 0f);
+
+        if (_loopX && _tileWidth > 0f)
+        {
+            float distance = cameraPosition.x - transform.position.x;
+
+            if (Mathf.Abs(distance) >= _tileWidth)
+            {
+                transform.position += new Vector3(Mathf.Sign(distance) * _tileWidth, 0f, 0f);
+            }
+        }
+    }
+}
+```
+
+`[DefaultExecutionOrder]` is there because even within `LateUpdate`, the order
+between scripts is not fixed.
+
+> When multiple scripts have either the same configured execution order or the
+> default execution order, the order of execution between them is not
+> deterministic.
+
+— Unity 6000.3 Scripting API, DefaultExecutionOrder
+
+Higher values run later. Scripts with no assigned order run in the default slot
+between negatives and positives, so `100` puts this after a camera script running
+in the default order.
+
+> Scripts are executed in order from lowest first to highest last, for example:
+> -200, -100, -50, 50, 100, 200.
+
+If your camera script already has a positive order, raise this value above it.
+The same setting is available under `Edit > Project Settings > Script Execution
+Order`; the docs say that when the two disagree, the Project Settings value wins.
+
+### Putting It in the Scene
+
+Both scripts go on the same way.
+
+1. **Build the layer structure.** One parent object per layer (Sprite Renderer +
+   script), and for a looping layer, two children using the same sprite on the
+   left and right. With the parent's Scale at `1`, the children's Local Position
+   X is simply `±the sprite's world width`. Give the children the same Order in
+   Layer as the parent.
+
+   ```
+   Background
+   ├─ Sky        (SpriteRenderer, ParallaxLayer: X 1.0, Y 1.0, Loop off)
+   ├─ Mountains  (SpriteRenderer, ParallaxLayer: X 0.9, Y 1.0)
+   │  ├─ Left    (SpriteRenderer, Local X = -width)
+   │  └─ Right   (SpriteRenderer, Local X = +width)
+   ├─ Trees      (ParallaxLayer: X 0.6) + Left/Right
+   └─ Grass      (ParallaxLayer: X 0.3) + Left/Right
+   ```
+
+2. **Add the script and enter the factors.** Start from the same values as
+   approach A's Weights. Leaving the camera field empty uses `Camera.main`, so
+   the camera drawing the screen needs the `MainCamera` tag.
+3. **Remove any Position Constraint left on the layer.** If both write the
+   position, which one wins is undefined.
+4. **If the player moves with a Rigidbody 2D, turn on Interpolate.** The
+   Inspector entry is described like this.
+
+   > Define how the GameObject's movement is interpolated between physics
+   > updates. Tip: This is useful when motion tends to be jerky.
+
+5. **Check it in Play mode.** Use the table below to match symptoms.
+
+| Symptom | What to check |
+| --- | --- |
+| The background doesn't move at all | whether every factor is `1`, or the camera field points at the wrong object |
+| The background slides off and its end shows | whether the loop children are on both sides and `_loopX` is on |
+| A gap or overlap shows at the loop seam | whether the children's Local X exactly equals the width, and the parent's Scale is `1` |
+| The edges shake | player Interpolate, the brain's Update Method, execution order |
+| The horizon bobs when jumping | set the vertical factor to `1` |
+
 ### Choosing Between Position Constraint and a Script
 
 | Situation | Choose | Why |
@@ -442,6 +714,14 @@ once shaking shows up or the map grows, takes the least work.
   `CinemachineCore.CameraUpdatedEvent`.
 - A Constraint cannot loop. Snap back by the `Renderer.bounds` width, or draw
   wide with `SpriteDrawMode.Tiled`.
+- What you need is the **2D Sprite package**, plus **Cinemachine 3.1.8** when
+  the script works with Cinemachine. Position Constraint needs nothing
+  installed.
+- Layer order comes from **Sorting Layer and Order in Layer**, not Z. Farther
+  layers go lower.
+- When computing in `LateUpdate` without Cinemachine, use
+  `[DefaultExecutionOrder]` so it runs after the camera script. Scripts sharing
+  an order run in no fixed order.
 
 ---
 
@@ -459,6 +739,16 @@ once shaking shows up or the map grows, takes the least work.
 - [CinemachineCore — Cinemachine 3.1](https://docs.unity3d.com/Packages/com.unity.cinemachine@3.1/api/Unity.Cinemachine.CinemachineCore.html)
 - [CinemachineBrain — Cinemachine 3.1](https://docs.unity3d.com/Packages/com.unity.cinemachine@3.1/manual/CinemachineBrain.html)
 - [Cinemachine 3.1.8 for Unity 6000.3 — Unity Packages](https://docs.unity.com/en-us/engine/6000.3/manual/packages-list/packages-all/pack-safe/com-unity-cinemachine)
+- [Set up a basic Cinemachine environment — Cinemachine 3.1](https://docs.unity3d.com/Packages/com.unity.cinemachine@3.1/manual/setup-cinemachine-environment.html)
+- [Pre-built Cinemachine Cameras — Cinemachine 3.1](https://docs.unity3d.com/Packages/com.unity.cinemachine@3.1/manual/ui-ref-pre-built-cameras.html)
+- [Sprites — Unity 6000.3 Manual](https://docs.unity.com/en-us/engine/6000.3/manual/unity2d/sprite)
+- [Import images as sprites — Unity 6000.3 Manual](https://docs.unity.com/en-us/engine/6000.3/manual/unity2d/sprite/import-images-sprites)
+- [Sprite (2D and UI) texture import settings — Unity 6000.3 Manual](https://docs.unity.com/en-us/engine/6000.3/manual/materials-and-shaders/textures/textures-reference/texture-type-sprite)
+- [Sprite Renderer component reference — Unity 6000.3 Manual](https://docs.unity.com/en-us/engine/6000.3/manual/unity2d/sprite/sprite-renderer-reference)
+- [Sprite Editor reference — Unity 6000.3 Manual](https://docs.unity.com/en-us/engine/6000.3/manual/unity2d/sprite/sprite-editor-window-reference/reference)
+- [DefaultExecutionOrder — Unity 6000.3 Scripting API](https://docs.unity.com/en-us/engine/6000.3/script-reference/unityengine/defaultexecutionorder)
+- [Script Execution Order settings — Unity 6000.3 Manual](https://docs.unity.com/en-us/engine/6000.3/manual/unity-editor/editor-settings-reference/comp-manager-group/class-mono-manager)
+- [Dynamic Rigidbody 2D properties — Unity 6000.3 Manual](https://docs.unity.com/en-us/engine/6000.3/manual/unity2d/2d-physics/rigidbody-2d/body-types/dynamic-body-type/reference)
 
 This post was written after reading
 [패럴랙스 스크롤링(Parallax Scrolling)](https://gdmc-total.tistory.com/38),
